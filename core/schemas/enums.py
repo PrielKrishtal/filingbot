@@ -39,7 +39,12 @@ class TransactionCode(Enum):
     J = "J"  # other acquisition or disposition (described in a footnote)
     K = "K"  # transaction in an equity swap or similar instrument
     U = "U"  # disposition from a tender of shares in a change of control
-    
+
+class AcquiredDisposed(Enum):
+    ACQUIRED = "A"
+    DISPOSED = "D"
+
+
 class TransactionClassification(Enum):
     voluntary_purchase = "voluntary_purchase"
     option_exercise = "option_exercise"
