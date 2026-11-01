@@ -5,6 +5,7 @@ from pydantic import ValidationError
 
 from core.config import settings
 from core.logging_config import get_logger
+from core.primary_action import get_primary_action
 from core.schemas.enums import (
     SignalStrength,
     TransactionClassification,
@@ -98,15 +99,17 @@ async def classify_filing(
         base_logger, extra={"correlation_id": filing.accession_number}
     )
 
+    primary_action = get_primary_action(filing.transactions)
+    
     # Skip the LLM for grants and tax withholding.
-    rule_result = MECHANICAL_TRANSACTIONS.get(filing.transaction_code)
+    rule_result = MECHANICAL_TRANSACTIONS.get(primary_action.transaction_code)
     if rule_result is not None:
         log.info("classified by rule, skipped LLM")
         return rule_result.model_copy()
 
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": build_user_prompt(filing, history)},
+        {"role": "user", "content": build_user_prompt(filing, history,primary_action)},
     ]
 
     try:

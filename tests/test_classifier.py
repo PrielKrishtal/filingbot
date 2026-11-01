@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock
 import pytest
 from pydantic import ValidationError
 
+from core.primary_action import get_primary_action
 from core.schemas.filing import InsiderHistory
 from ingestion.form4_parser import parse_form4
 from workers.classification import classifier
@@ -31,10 +32,11 @@ def test_build_user_prompt_includes_key_values():
             largest_prior_value=Decimal(50000),
             is_first_purchase_after_sales=True,
         )
-    prompt = build_user_prompt(filing,history)
+    primary_action = get_primary_action(filing.transactions)
+    prompt = build_user_prompt(filing, history, primary_action)
     assert filing.insider_name in prompt
     assert filing.insider_title in prompt
-    assert str(filing.shares_traded) in prompt
+    assert str(primary_action.shares) in prompt
     assert str(history.sale_count_12m) in prompt
     assert str(history.is_first_purchase_after_sales) in prompt
 

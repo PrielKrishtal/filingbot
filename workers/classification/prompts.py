@@ -1,4 +1,4 @@
-from core.schemas.filing import InsiderFiling, InsiderHistory
+from core.schemas.filing import InsiderFiling, InsiderHistory, PrimaryAction
 
 SYSTEM_PROMPT = """You are a financial filing analyst. You receive insider trading data
 from a SEC Form 4 filing, plus that insider's trading history at the same company.
@@ -19,9 +19,9 @@ transaction_classification must be one of: voluntary_purchase, option_exercise, 
 """
 
 
-def build_user_prompt(filing: InsiderFiling, history: InsiderHistory) -> str:
+def build_user_prompt(filing: InsiderFiling, history: InsiderHistory, primary_action: PrimaryAction) -> str:
     return f"""Insider: {filing.insider_name}, {filing.insider_title}
-Transaction: {filing.transaction_code.value}, {filing.shares_traded} shares at ${filing.price_per_share}, total ${filing.total_value}
+Transaction: {primary_action.transaction_code.value}, {primary_action.shares} shares at ${primary_action.avg_price}, total ${primary_action.total_value}
 10b5-1 plan: {filing.is_10b5_1}
 
 History at this company:
