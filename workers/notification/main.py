@@ -12,7 +12,13 @@ from core.config import settings
 from core.database.models import Filing, User
 from core.database.session import AsyncSessionLocal
 from core.logging_config import get_logger
-from core.redis_client import ack, consume, create_consumer_group, dead_letter
+from core.redis_client import (
+    ack,
+    consume,
+    create_consumer_group,
+    dead_letter,
+    retire_failed_message,
+)
 from core.schemas.enums import PipelineStatus, SignalStrength
 from core.sentry_config import init_sentry
 from workers.notification.message_builder import build_alert_message
@@ -108,7 +114,12 @@ async def classified_filings_consumer():
 
         messages = response[0][1]
         for message_id, fields in messages:
-            await process_notification(message_id, fields)
+            try:
+                await process_notification(message_id, fields)
+            except Exception as e:  # noqa: BLE001 - one bad message must not stop the loop
+                await retire_failed_message(
+                    "filing.classified", "notification_group", message_id, fields, e
+                )
 
 
 if __name__ == "__main__":

@@ -12,7 +12,14 @@ from sqlalchemy import select
 from core.database.models import Filing
 from core.database.session import AsyncSessionLocal
 from core.logging_config import get_logger
-from core.redis_client import ack, consume, create_consumer_group, dead_letter, publish
+from core.redis_client import (
+    ack,
+    consume,
+    create_consumer_group,
+    dead_letter,
+    publish,
+    retire_failed_message,
+)
 from core.schemas.enums import PipelineStatus
 from core.schemas.filing import InsiderFiling
 from core.sentry_config import init_sentry
@@ -135,6 +142,11 @@ async def raw_filings_consumer():
                     current_delay = min(
                         current_delay * BACKOFF_FACTOR, MAX_BACKOFF_SECONDS
                     )
+
+            except Exception as e:  # noqa: BLE001 - one bad message must not stop the loop
+                await retire_failed_message(
+                    "filing.raw", "classification_group", message_id, fields, e
+                )
 
 
 if __name__ == "__main__":
