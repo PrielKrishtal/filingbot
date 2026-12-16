@@ -118,4 +118,10 @@ filingbot/
 
 ---
 
+## Roadmap
+
+- **Recovery sweep for stuck messages.** A message that was delivered but never acknowledged stays in Redis's Pending Entries List, and nothing reclaims it today. The plan is an `XAUTOCLAIM` sweep that retries stale messages and dead-letters them after repeated failures, with a guard so that a filing is never alerted twice.
+
+---
+
 *Portfolio project by Priel Krishtal. Started April 2026, live since October 2026.*
