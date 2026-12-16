@@ -8,7 +8,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import FastAPI
 from sqlalchemy.exc import IntegrityError
 
-from core.database.models import Filing
+from core.database.models import Filing, Transaction
 from core.database.session import AsyncSessionLocal
 from core.logging_config import get_logger
 from core.redis_client import get_value, publish, set_value
@@ -45,7 +45,10 @@ async def process_filing(filing: InsiderFiling):
 
     with sentry_sdk.new_scope() as scope:
         scope.set_tag("correlation_id", filing.accession_number)
-        db_filing = Filing(**filing.model_dump())  # new filing row
+        db_filing = Filing(**filing.model_dump(exclude={"transactions"}))
+        for row in filing.transactions:
+            db_filing.transactions.append(Transaction(**row.model_dump()))
+
         async with AsyncSessionLocal() as session:
             session.add(db_filing)
             try:
