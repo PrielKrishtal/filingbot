@@ -59,7 +59,8 @@ def parse_form4(xml_content: str, accession_number: str, filing_date: datetime) 
     for index, row in enumerate(rows):
         current_transaction = TransactionRow(
             row_index=index,
-            transaction_date=xpath_text(row, "transactionDate/value/text()"),
+            # SEC allows a UTC offset ("2026-12-15-05:00"); keep the calendar date.
+            transaction_date=xpath_text(row, "transactionDate/value/text()")[:10],
             transaction_code=xpath_text(row, "transactionCoding/transactionCode/text()"),
             acquired_disposed=xpath_text(
                 row, "transactionAmounts/transactionAcquiredDisposedCode/value/text()"

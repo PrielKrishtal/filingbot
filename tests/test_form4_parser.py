@@ -149,6 +149,14 @@ def build_xml(share_amounts: list[str]) -> str:
 </ownershipDocument>"""
 
 
+def test_transaction_date_with_utc_offset_is_accepted():
+    xml = build_xml(["500"]).replace("2026-04-01", "2026-04-01-05:00")
+
+    filing = parse_form4(xml, ACCESSION, FILING_DATE)
+
+    assert filing.transactions[0].transaction_date == date(2026, 4, 1)
+
+
 def test_zero_share_rows_are_skipped():
     filing = parse_form4(build_xml(["0", "500"]), ACCESSION, FILING_DATE)
 
