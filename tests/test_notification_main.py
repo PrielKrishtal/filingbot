@@ -1,11 +1,16 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from unittest.mock import AsyncMock, MagicMock
 
 from telegram.error import TelegramError
 
-from core.database.models import Filing
-from core.schemas.enums import PipelineStatus, SignalStrength, TransactionCode
+from core.database.models import Filing, Transaction
+from core.schemas.enums import (
+    AcquiredDisposed,
+    PipelineStatus,
+    SignalStrength,
+    TransactionCode,
+)
 from workers.notification import main as notification_main
 
 ACCESSION = "0001234567-26-000123"
@@ -20,11 +25,17 @@ def make_filing(signal_strength: SignalStrength) -> Filing:
         issuer_cik="1234567",
         insider_name="Jane Doe",
         insider_title="Chief Executive Officer",
-        transaction_code=TransactionCode.P,
-        shares_traded=Decimal(20000),
-        price_per_share=Decimal("120.00"),
-        total_value=Decimal(2400000),
-        shares_owned_after=Decimal(3520000),
+        transactions=[
+            Transaction(
+                row_index=0,
+                transaction_date=date(2026, 9, 7),
+                transaction_code=TransactionCode.P,
+                acquired_disposed=AcquiredDisposed.ACQUIRED,
+                shares=Decimal(20000),
+                price_per_share=Decimal("120.00"),
+                shares_owned_after=Decimal(3520000),
+            )
+        ],
         is_10b5_1=False,
         signal_strength=signal_strength,
         classification_reasoning="Voluntary purchase after four consecutive sales.",
