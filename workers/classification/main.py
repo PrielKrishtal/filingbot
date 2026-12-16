@@ -8,6 +8,7 @@ from groq import InternalServerError, RateLimitError
 from pydantic import ValidationError
 from redis.exceptions import TimeoutError
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 
 from core.database.models import Filing
 from core.database.session import AsyncSessionLocal
@@ -30,8 +31,10 @@ async def process_classifying(message_id: str, filing_ref: dict[str, str]):
     with sentry_sdk.new_scope() as scope:
         scope.set_tag("correlation_id", filing_ref["accession_number"])
         async with AsyncSessionLocal() as session:
-            stmt = select(Filing).where(
-                Filing.accession_number == filing_ref["accession_number"]
+            stmt = (
+                select(Filing)
+                .options(selectinload(Filing.transactions))
+                .where(Filing.accession_number == filing_ref["accession_number"])
             )
             result = (await session.execute(stmt)).scalar_one()
             history = await get_insider_history(
