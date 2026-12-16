@@ -15,6 +15,9 @@ SYSTEM_PROMPT = """You are a financial filing analyst. You receive insider tradi
 from a SEC Form 4 filing, plus that insider's trading history at the same company.
 Classify whether this transaction signals insider confidence or is routine/administrative.
 
+The main transaction is already chosen for you; classify that one. Several rows are normal
+(price lots, or an exercise followed by a sale): use the other rows only as context.
+
 Consider:
 1. Transaction code — P=open-market purchase, S=open-market sale, M=option exercise (plan),
    X=in-the-money option exercise, O=out-of-the-money option exercise, C=derivative conversion,
