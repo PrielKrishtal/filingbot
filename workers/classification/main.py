@@ -13,6 +13,7 @@ from sqlalchemy.orm import selectinload
 from core.database.models import Filing
 from core.database.session import AsyncSessionLocal
 from core.logging_config import get_logger
+from core.primary_action import get_primary_action
 from core.redis_client import ack, consume, create_consumer_group, dead_letter, publish
 from core.schemas.enums import PipelineStatus
 from core.schemas.filing import InsiderFiling
@@ -37,14 +38,16 @@ async def process_classifying(message_id: str, filing_ref: dict[str, str]):
                 .where(Filing.accession_number == filing_ref["accession_number"])
             )
             result = (await session.execute(stmt)).scalar_one()
+            filing = InsiderFiling.model_validate(result)
             history = await get_insider_history(
                 session=session,
-                insider_name=result.insider_name,
-                issuer_cik=result.issuer_cik,
-                before=result.filing_date,
-                current_transaction_code=result.transaction_code,
+                insider_name=filing.insider_name,
+                issuer_cik=filing.issuer_cik,
+                before=filing.filing_date,
+                current_transaction_code=get_primary_action(
+                    filing.transactions
+                ).transaction_code,
             )
-            filing = InsiderFiling.model_validate(result)
             log = logging.LoggerAdapter(
                 base_logger, extra={"correlation_id": filing.accession_number}
             )
