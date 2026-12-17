@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from unittest.mock import AsyncMock, MagicMock
 
@@ -11,10 +11,12 @@ from workers.notification import main as notification_main
 ACCESSION = "0001234567-26-000123"
 
 
-def make_filing(signal_strength: SignalStrength) -> Filing:
+def make_filing(
+    signal_strength: SignalStrength, age: timedelta = timedelta()
+) -> Filing:
     return Filing(
         accession_number=ACCESSION,
-        filing_date=datetime(2026, 9, 7, tzinfo=timezone.utc),
+        filing_date=datetime.now(timezone.utc) - age,
         issuer_name="Acme Corp",
         issuer_ticker="TEST",
         issuer_cik="1234567",
@@ -113,6 +115,18 @@ async def test_skips_low_signal_without_sending_but_still_persists_status(monkey
     # A status change is only real once committed - mutating the ORM object alone
     # doesn't persist it if the session is never told to commit.
     session.commit.assert_called_once()
+
+
+async def test_does_not_alert_on_a_filing_older_than_a_day(monkeypatch):
+    filing = make_filing(SignalStrength.HIGH, age=timedelta(hours=25))
+    session = FakeSession([FakeResult(scalar_one=filing)])
+    mock_send, mock_ack, _mock_dead_letter = patch_common(monkeypatch, session)
+
+    await notification_main.process_notification("6-0", {"accession_number": ACCESSION})
+
+    mock_send.assert_not_called()
+    assert filing.pipeline_status == PipelineStatus.SKIPPED
+    mock_ack.assert_called_once()
 
 
 async def test_one_blocked_chat_id_does_not_stop_delivery_to_others(monkeypatch):
