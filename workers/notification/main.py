@@ -11,6 +11,7 @@ from telegram.error import TelegramError
 from core.config import settings
 from core.database.models import Filing, User
 from core.database.session import AsyncSessionLocal
+from core.freshness import is_stale
 from core.logging_config import get_logger
 from core.redis_client import (
     ack,
@@ -38,7 +39,11 @@ async def process_notification(message_id: str, filing_ref: dict[str, str]) -> N
             log = logging.LoggerAdapter(
                 base_logger, extra={"correlation_id": result.accession_number}
             )
-            if result.signal_strength in (SignalStrength.HIGH, SignalStrength.MEDIUM):
+            alertable = result.signal_strength in (
+                SignalStrength.HIGH,
+                SignalStrength.MEDIUM,
+            )
+            if alertable and not is_stale(result.filing_date):
                 try:
                     message = build_alert_message(result)
                     stmt = select(
@@ -84,7 +89,8 @@ async def process_notification(message_id: str, filing_ref: dict[str, str]) -> N
                     await session.rollback()
 
             else:
-                result.pipeline_status = (PipelineStatus.SKIPPED)  # if signal is low,noise skip notifying
+                # LOW, NOISE, or too old to be worth an alert.
+                result.pipeline_status = PipelineStatus.SKIPPED
                 await session.commit()
                 log.info(
                     "filing skipped",

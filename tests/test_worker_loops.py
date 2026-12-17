@@ -1,13 +1,12 @@
 """Tests that a failing message is retired without stopping the worker loops."""
 
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, call
 
-import httpx
 import pytest
-from groq import RateLimitError
 
 from core import redis_client
 from workers.classification import main as classification_main
+from workers.classification.classifier import ModelsUnavailable
 from workers.notification import main as notification_main
 
 BATCH = [
@@ -69,26 +68,55 @@ async def test_failed_message_is_dead_lettered_and_the_batch_continues(
     stream_calls.ack.assert_awaited_once_with(stream, group, "1-0")
 
 
-async def test_rate_limit_still_pauses_instead_of_dead_lettering(
+async def test_refused_filings_go_back_to_the_queue_before_the_ack(
     monkeypatch, stream_calls
 ):
-    response = httpx.Response(
-        429,
-        headers={"retry-after": "5"},
-        request=httpx.Request("POST", "https://api.groq.com"),
-    )
-    error = RateLimitError("rate limited", response=response, body=None)
+    order = []
+    publish = AsyncMock(side_effect=lambda *_: order.append("publish"))
+    ack = AsyncMock(side_effect=lambda *_: order.append("ack"))
     patch_loop(
         monkeypatch,
         classification_main,
         "process_classifying",
-        AsyncMock(side_effect=[error, None]),
+        AsyncMock(side_effect=[ModelsUnavailable(900), ModelsUnavailable(120)]),
     )
+    monkeypatch.setattr(classification_main, "publish", publish)
+    monkeypatch.setattr(classification_main, "ack", ack)
     sleep = AsyncMock()
     monkeypatch.setattr(classification_main.asyncio, "sleep", sleep)
 
     with pytest.raises(StopLoop):
         await classification_main.raw_filings_consumer()
 
-    sleep.assert_awaited_once_with(5.0)
+    assert order == ["publish", "ack", "publish", "ack"]
+    publish.assert_any_await("filing.raw", {"accession_number": "a"})
+    sleep.assert_awaited_once_with(120)
     stream_calls.dead_letter.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    ("outcomes", "expected_sleeps"),
+    [
+        ([ModelsUnavailable(900), None], []),
+        ([ModelsUnavailable(900), ModelsUnavailable(900)], [call(300)]),
+    ],
+    ids=["something got through, no pause", "long limit is capped at one poll"],
+)
+async def test_pauses_only_when_the_whole_batch_is_waiting(
+    monkeypatch, outcomes, expected_sleeps
+):
+    patch_loop(
+        monkeypatch,
+        classification_main,
+        "process_classifying",
+        AsyncMock(side_effect=outcomes),
+    )
+    monkeypatch.setattr(classification_main, "publish", AsyncMock())
+    monkeypatch.setattr(classification_main, "ack", AsyncMock())
+    sleep = AsyncMock()
+    monkeypatch.setattr(classification_main.asyncio, "sleep", sleep)
+
+    with pytest.raises(StopLoop):
+        await classification_main.raw_filings_consumer()
+
+    assert sleep.await_args_list == expected_sleeps
