@@ -1,4 +1,5 @@
 import redis.asyncio as aioredis
+import sentry_sdk
 from redis.exceptions import RedisError, ResponseError
 
 from core.config import settings
@@ -36,6 +37,40 @@ async def dead_letter(message: str, error: str, stream: str, retries: int = 3) -
             "source_stream": stream,
         },
     )
+
+
+async def retire_failed_message(
+    stream: str, group: str, message_id: str, fields: dict[str, str], error: Exception
+) -> None:
+    """Dead-letter and ack a message whose processing raised.
+
+    Without this the message stays pending forever, because `consume` never
+    redelivers. The error is logged first so it reaches Sentry even if Redis is down.
+
+    Args:
+        stream: Stream the message was read from.
+        group: Consumer group that read it.
+        message_id: Redis ID of the message.
+        fields: Message body.
+        error: Exception raised while processing it.
+    """
+    # shortcut: transient errors are dead-lettered too and never retried;
+    # replace with the XAUTOCLAIM sweep (FB-109).
+    accession_number = fields.get("accession_number", str(fields))
+    with sentry_sdk.new_scope() as scope:
+        scope.set_tag("correlation_id", accession_number)
+        base_logger.error(
+            "message failed, sending to dead letter",
+            exc_info=error,
+            extra={"correlation_id": accession_number, "source_stream": stream},
+        )
+    await dead_letter(
+        message=accession_number,
+        error=f"{type(error).__name__}: {error}",
+        stream=stream,
+        retries=0,
+    )
+    await ack(stream, group, message_id)
 
 
 async def create_consumer_group(stream: str, groupname: str) -> None:
