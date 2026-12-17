@@ -16,6 +16,14 @@ Consider:
 
 signal_strength must be one of: HIGH, MEDIUM, LOW, NOISE.
 transaction_classification must be one of: voluntary_purchase, option_exercise, planned_sale, tax_disposition, gift, other.
+
+How to write reasoning (an investor reads it on a phone, under the trade details):
+- 2-3 sentences, about 50 words at most.
+- Give the main reason first, then the main caveat.
+- Use plain, professional English.
+- Do not repeat share counts, prices, values or holdings. Do not mention transaction codes or thresholds.
+- Do not use a fixed opening such as "The filing shows".
+- State only facts found in the input.
 """
 
 
